@@ -30,6 +30,7 @@
 Репозиторий содержит исходный код версии 1.1.0.
 
 ## Поддержка
+- [Поддержка в Telegram](https://t.me/akscoder)
 
 - [Форум поддержки WordPress](https://wordpress.org/support/plugin/agapovdev-smart-contact-buttons/)
 - [Официальный сайт](https://agapov.dev/)
