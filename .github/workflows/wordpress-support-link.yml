@@ -1,0 +1,63 @@
+name: Update WordPress.org support link
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: wordpress-support-link
+  cancel-in-progress: false
+jobs:
+  update-readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install SVN client if necessary
+        run: |
+          if ! command -v svn >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y subversion
+          fi
+      - name: Update only support link in stable readme and trunk
+        shell: bash
+        env:
+          SVN_PASSWORD: ${{ secrets.WPORG_SVN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SVN_PASSWORD" ]; then
+            echo "WPORG_SVN_PASSWORD must be configured in repository secrets."
+            exit 1
+          fi
+          svn checkout --non-interactive --no-auth-cache https://plugins.svn.wordpress.org/agapovdev-smart-contact-buttons/ wporg
+          cd wporg
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import xml.etree.ElementTree as ET
+          paths = [Path("trunk/readme.txt"), Path("tags/1.1.0/readme.txt")]
+          old = b"https://t.me/AgapovDevSupportBot"
+          new = b"https://t.me/akscoder"
+          expected = set()
+          for p in paths:
+              data = p.read_bytes()
+              if not re.search(rb"(?im)^Stable tag:\s*1\.1\.0\s*$", data):
+                  raise SystemExit(f"Unexpected stable tag in {p}; refusing to modify")
+              if data.count(old) == 1 and data.count(new) == 0:
+                  p.write_bytes(data.replace(old, new))
+                  expected.add(str(p))
+              elif data.count(old) == 0 and data.count(new) == 1:
+                  print(f"Already up to date: {p}")
+              else:
+                  raise SystemExit(f"Unexpected support link in {p}; refusing to modify")
+          entries = ET.fromstring(subprocess.check_output(["svn", "status", "--xml"])).findall(".//entry")
+          actual = {entry.attrib["path"] for entry in entries if entry.find("wc-status").attrib["item"] == "modified"}
+          if actual != expected or len(entries) != len(expected):
+              raise SystemExit("Unexpected SVN changes; refusing to commit")
+          PY
+          if [ -z "$(svn status)" ]; then
+            echo "Support link is already current; no commit required."
+            exit 0
+          fi
+          svn diff -- trunk/readme.txt tags/1.1.0/readme.txt
+          printf '%s\n' "$SVN_PASSWORD" | svn commit --username agapovdev --password-from-stdin --non-interactive --no-auth-cache -m "Update Telegram support link to @akscoder; documentation only" -- trunk/readme.txt tags/1.1.0/readme.txt
+          svn update --non-interactive --no-auth-cache
+          grep -F "https://t.me/akscoder" trunk/readme.txt tags/1.1.0/readme.txt
