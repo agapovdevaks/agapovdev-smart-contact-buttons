@@ -4,7 +4,7 @@ Tags: contact buttons, telegram, whatsapp, viber, phone
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -92,6 +92,11 @@ No.
 4. Working-hours, device and page targeting settings.
 
 == Changelog ==
+
+= 1.1.1 =
+* Fixed Viber URL escaping and native app link handling.
+* Isolated button and SVG sizing from theme styles.
+* Restored responsive device visibility and hidden menu focus behavior.
 
 = 1.1.0 =
 * Added working-hours and day-of-week scheduling based on the WordPress site timezone.
