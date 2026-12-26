@@ -27,7 +27,7 @@ A free, lightweight WordPress plugin that adds a floating contact widget for pho
 - WordPress 6.0+
 - PHP 7.4+
 
-This repository contains the source of version 1.1.0.
+This repository contains the source of version 1.1.1.
 
 ## Support
 - [Telegram support](https://t.me/akscoder)
