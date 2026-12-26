@@ -1,0 +1,123 @@
+name: Publish Smart Contact Buttons 1.1.1 to WordPress.org
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wordpress-smart-contact-buttons-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Check out the verified release source
+        uses: actions/checkout@v4
+        with:
+          ref: a3d54dab228c5f3bbcea2613af0fd4e5cafd81b7
+          persist-credentials: false
+
+      - name: Verify the exact approved archive contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum --check <<'HASHES'
+          fff6668c65676a61184906bec0a247ce998ccefd4426b416933523ee3cb1bd13  LICENSE
+          452c860d65bced0c3649c23157137d117a841326ac53ac315ded5babf5058a8f  agapovdev-floating-contact-buttons.php
+          372289acd2f0868052db9486cdf56e887f15cdd78f6b4343adadeb6a80817a9d  readme.txt
+          6bd1920a4e8240c7d2247a7d4981b8cfb3a67982e6a5b31a439786f46e070197  uninstall.php
+          80d2a6b6389ceb4e5d272197bf9e0d36aae3773956f69529f5e0ff0fe55a1cba  assets/fcb.css
+          7a9d2645dd53dab3984041573947525cfccf651d87956af1e17c24db34d4992d  assets/fcb.js
+          HASHES
+          php -l agapovdev-floating-contact-buttons.php
+          php -l uninstall.php
+
+      - name: Install official SVN client if needed
+        run: |
+          if ! command -v svn >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y subversion
+          fi
+
+      - name: Stage and verify the new version in SVN
+        shell: bash
+        run: |
+          set -euo pipefail
+          svn checkout --non-interactive --no-auth-cache https://plugins.svn.wordpress.org/agapovdev-smart-contact-buttons/ "$RUNNER_TEMP/wporg"
+          cd "$RUNNER_TEMP/wporg"
+          svn status
+          test -z "$(svn status)"
+          if [ -e tags/1.1.1 ]; then
+            echo "Tag 1.1.1 already exists; refusing to overwrite or republish."
+            exit 1
+          fi
+          grep -Eq '^Stable tag:[[:space:]]*1\.1\.0[[:space:]]*$' trunk/readme.txt
+          grep -Eq '^Stable tag:[[:space:]]*1\.1\.0[[:space:]]*$' tags/1.1.0/readme.txt
+          grep -Eq 'Version:[[:space:]]*1\.1\.0[[:space:]]*$' trunk/agapovdev-floating-contact-buttons.php
+          files=(LICENSE agapovdev-floating-contact-buttons.php readme.txt uninstall.php assets/fcb.css assets/fcb.js)
+          diff -u <(printf '%s\n' "${files[@]}" | sort) <(svn list -R trunk | grep -v '/$' | sort)
+          for f in "${files[@]}"; do
+            cp -- "$GITHUB_WORKSPACE/$f" "trunk/$f"
+          done
+          svn copy trunk tags/1.1.1
+          for f in "${files[@]}"; do
+            cmp -- "$GITHUB_WORKSPACE/$f" "trunk/$f"
+            cmp -- "$GITHUB_WORKSPACE/$f" "tags/1.1.1/$f"
+          done
+          svn status --xml > "$RUNNER_TEMP/wporg-status.xml"
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          allowed = {"trunk/" + f for f in (
+              "LICENSE", "agapovdev-floating-contact-buttons.php", "readme.txt",
+              "uninstall.php", "assets/fcb.css", "assets/fcb.js")}
+          root = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "wporg-status.xml"))
+          changed = set()
+          for entry in root.findall(".//entry"):
+              path = entry.attrib["path"]
+              status = entry.find("wc-status").attrib["item"]
+              if status == "modified" and path in allowed:
+                  changed.add(path)
+              elif status == "added" and path == "tags/1.1.1":
+                  changed.add(path)
+              elif status in ("normal", "modified", "added") and path.startswith("tags/1.1.1/"):
+                  continue
+              else:
+                  raise SystemExit(f"Unexpected SVN status: {status} {path}")
+          required = {"trunk/readme.txt", "trunk/agapovdev-floating-contact-buttons.php",
+                      "trunk/assets/fcb.css", "tags/1.1.1"}
+          if not required <= changed:
+              raise SystemExit("Expected release changes are missing")
+          PY
+          svn status
+          svn diff --summarize
+
+      - name: Commit only trunk and the new tag using the existing WordPress.org secret
+        shell: bash
+        env:
+          SVN_PASSWORD: ${{ secrets.WPORG_SVN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SVN_PASSWORD" ]; then
+            echo "WPORG_SVN_PASSWORD is not configured; no SVN commit performed."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/wporg"
+          printf '%s\n' "$SVN_PASSWORD" | svn commit --username agapovdev --password-from-stdin --non-interactive --no-auth-cache -m "Release 1.1.1: Viber URL handling, CSS isolation and visibility fixes" -- trunk tags/1.1.1
+
+      - name: Verify committed version
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://plugins.svn.wordpress.org/agapovdev-smart-contact-buttons
+          svn cat "$base/tags/1.1.1/readme.txt" | grep -E '^Stable tag:[[:space:]]*1\.1\.1[[:space:]]*$'
+          svn cat "$base/tags/1.1.1/agapovdev-floating-contact-buttons.php" | grep -E 'Version:[[:space:]]*1\.1\.1[[:space:]]*$'
+          for f in LICENSE agapovdev-floating-contact-buttons.php readme.txt uninstall.php assets/fcb.css assets/fcb.js; do
+            svn cat "$base/tags/1.1.1/$f" | cmp - "$GITHUB_WORKSPACE/$f"
+          done
+          echo "WordPress.org SVN tag 1.1.1 matches the approved release source."
