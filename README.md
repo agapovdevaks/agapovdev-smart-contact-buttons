@@ -30,7 +30,7 @@ A free, lightweight WordPress plugin that adds a floating contact widget for pho
 This repository contains the source of version 1.1.1.
 
 ## Support
-- [Telegram support](https://t.me/akscoder)
+- [Telegram support](https://t.me/AgapovDevSupportBot)
 
 - [WordPress support forum](https://wordpress.org/support/plugin/agapovdev-smart-contact-buttons/)
 - [Official website](https://agapov.dev/)
