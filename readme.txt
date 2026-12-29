@@ -38,7 +38,7 @@ It adds Phone, Viber, Telegram and WhatsApp buttons and lets the site owner deci
 
 Official website: https://agapov.dev/
 
-Telegram support: https://t.me/akscoder
+Telegram support: https://t.me/AgapovDevSupportBot
 
 Plugin website: https://agapov.dev/product/floating-contact-buttons/
 
